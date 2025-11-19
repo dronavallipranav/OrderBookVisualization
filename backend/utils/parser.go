@@ -33,6 +33,11 @@ func ProcessCSV(filePath string, orderBookData *models.OrderBookData, snapshotCa
 }
 
 func ProcessCSVWithOutputDir(filePath, outputDir string, orderBookData *models.OrderBookData, snapshotCache *models.SnapshotCache) error {
+	// Clear cache and reset data when processing a new file
+	snapshotCache.Clear()
+	orderBookData.SetTotalSnapshots(0)
+	orderBookData.SetDataFilePath("")
+
 	// read the header to get column indices
 	file, err := os.Open(filePath)
 	if err != nil {
@@ -388,10 +393,15 @@ func ParseTimestamp(tsStr string) (int64, error) {
 }
 
 func LoadSnapshot(index int, orderBookData *models.OrderBookData, snapshotCache *models.SnapshotCache) (*models.OrderBookSnapshot, error) {
+	startTime := time.Now()
+
 	//check cache
 	if snapshot, ok := snapshotCache.Get(index); ok {
+		log.Printf("[LoadSnapshot %d] Cache HIT (took %v)", index, time.Since(startTime))
 		return snapshot, nil
 	}
+
+	log.Printf("[LoadSnapshot %d] Cache MISS - loading from disk", index)
 
 	//load from disk if not in cache
 	dataFilePath := orderBookData.GetDataFilePath()
@@ -411,14 +421,25 @@ func LoadSnapshot(index int, orderBookData *models.OrderBookData, snapshotCache 
 	}
 	defer file.Close()
 
+	// Optimized: Use buffered reader and skip lines efficiently
+	// For very large files, we still need to scan, but we can optimize
 	scanner := bufio.NewScanner(file)
+	buf := make([]byte, 0, 64*1024) // 64KB buffer
+	scanner.Buffer(buf, 1024*1024)  // Max 1MB line
+
 	currentIndex := 0
+	linesScanned := 0
 	for scanner.Scan() {
+		linesScanned++
 		if currentIndex == index {
 			var snapshot models.OrderBookSnapshot
 			if err := json.Unmarshal(scanner.Bytes(), &snapshot); err != nil {
 				return nil, err
 			}
+			// Cache the loaded snapshot
+			snapshotCache.Set(index, snapshot)
+			duration := time.Since(startTime)
+			log.Printf("[LoadSnapshot %d] Loaded from disk in %v (scanned %d lines)", index, duration, linesScanned)
 			return &snapshot, nil
 		}
 		currentIndex++
