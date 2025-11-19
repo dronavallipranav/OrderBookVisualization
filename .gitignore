@@ -1,0 +1,40 @@
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work
+orderbook-server
+backend/orderbook-server
+
+# Frontend
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
+*.tmp
+*.temp
+/tmp/
+
+# Data files
+data/
+backend/data/
+*.jsonl
+*.csv
+
+# Environment
+.env
+.env.local
+
+backend/data
