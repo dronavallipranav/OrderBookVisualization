@@ -291,12 +291,13 @@ func (h *mergeHeap) Pop() interface{} {
 }
 
 func ParseRow(row []string, colIndices map[string]int) *models.OrderBookSnapshot {
-	tsRecvIdx, ok := colIndices["ts_recv"]
-	if !ok || tsRecvIdx >= len(row) {
+	// Use ts_event (event time) instead of ts_recv (receive time) for correct chronological ordering
+	tsEventIdx, ok := colIndices["ts_event"]
+	if !ok || tsEventIdx >= len(row) {
 		return nil
 	}
-	tsRecvStr := row[tsRecvIdx]
-	timestamp, err := ParseTimestamp(tsRecvStr)
+	tsEventStr := row[tsEventIdx]
+	timestamp, err := ParseTimestamp(tsEventStr)
 	if err != nil {
 		return nil
 	}
@@ -372,24 +373,38 @@ func ParseRow(row []string, colIndices map[string]int) *models.OrderBookSnapshot
 	}
 }
 
-// standardize timestamp
+// standardize timestamp - preserves full nanosecond precision
+// Handles RFC3339Nano format: 2025-06-10T23:52:40.065054761Z
 func ParseTimestamp(tsStr string) (int64, error) {
-	tsStr = strings.TrimSuffix(tsStr, "Z")
-	parts := strings.Split(tsStr, ".")
-
-	var layout string
-	if len(parts) == 2 {
-		layout = "2006-01-02T15:04:05.000000000"
-	} else {
-		layout = "2006-01-02T15:04:05"
+	// Try RFC3339Nano first (handles full nanosecond precision with Z suffix)
+	t, err := time.Parse(time.RFC3339Nano, tsStr)
+	if err == nil {
+		return t.UnixNano(), nil
 	}
 
-	t, err := time.Parse(layout, tsStr)
-	if err != nil {
-		return 0, err
+	// If no Z suffix, try adding it
+	if !strings.HasSuffix(tsStr, "Z") {
+		t, err = time.Parse(time.RFC3339Nano, tsStr+"Z")
+		if err == nil {
+			return t.UnixNano(), nil
+		}
 	}
 
-	return t.UnixNano(), nil
+	// Fallback to RFC3339 (without nanoseconds)
+	t, err = time.Parse(time.RFC3339, tsStr)
+	if err == nil {
+		return t.UnixNano(), nil
+	}
+
+	// Last resort: try without Z suffix
+	if !strings.HasSuffix(tsStr, "Z") {
+		t, err = time.Parse(time.RFC3339, tsStr+"Z")
+		if err == nil {
+			return t.UnixNano(), nil
+		}
+	}
+
+	return 0, fmt.Errorf("failed to parse timestamp: %s", tsStr)
 }
 
 func LoadSnapshot(index int, orderBookData *models.OrderBookData, snapshotCache *models.SnapshotCache) (*models.OrderBookSnapshot, error) {

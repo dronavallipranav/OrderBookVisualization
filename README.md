@@ -54,7 +54,7 @@ The CSV file should have the following columns:
 
 # Benchmarks
 
-## Test data Set
+## Test Data Set - 1GB
 
 === Performance Comparison ===
 Parallel: 20.791892554s
