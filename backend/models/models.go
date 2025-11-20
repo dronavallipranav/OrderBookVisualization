@@ -37,14 +37,12 @@ func (o *OrderBookData) SetTotalSnapshots(count int64) {
 	o.TotalSnapshots = count
 }
 
-// get the data file path
 func (o *OrderBookData) GetDataFilePath() string {
 	o.mu.RLock()
 	defer o.mu.RUnlock()
 	return o.DataFilePath
 }
 
-// set the data file path
 func (o *OrderBookData) SetDataFilePath(path string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -55,13 +53,13 @@ type SnapshotCache struct {
 	sync.RWMutex
 	snapshots   map[int]OrderBookSnapshot
 	maxSize     int
-	accessOrder []int // LRU tracking
+	accessOrder []int
 }
 
 func NewSnapshotCache() *SnapshotCache {
 	return &SnapshotCache{
 		snapshots:   make(map[int]OrderBookSnapshot),
-		maxSize:     1000, // Limit cache to 1000 snapshots
+		maxSize:     1000,
 		accessOrder: make([]int, 0, 1000),
 	}
 }
@@ -71,7 +69,7 @@ func (c *SnapshotCache) Get(index int) (*OrderBookSnapshot, bool) {
 	defer c.Unlock()
 	snapshot, ok := c.snapshots[index]
 	if ok {
-		// Update access order for LRU
+		//update access for eviction
 		c.updateAccessOrder(index)
 		return &snapshot, true
 	}
@@ -82,7 +80,7 @@ func (c *SnapshotCache) Set(index int, snapshot OrderBookSnapshot) {
 	c.Lock()
 	defer c.Unlock()
 
-	// If cache is full and this is a new entry, evict least recently used
+	//if cache is full and this is a new entry, evict least recently used
 	_, exists := c.snapshots[index]
 	if len(c.snapshots) >= c.maxSize && !exists {
 		c.evictLRU()
@@ -93,16 +91,14 @@ func (c *SnapshotCache) Set(index int, snapshot OrderBookSnapshot) {
 }
 
 func (c *SnapshotCache) updateAccessOrder(index int) {
-	// Remove index from access order if it exists
 	for i, idx := range c.accessOrder {
 		if idx == index {
 			c.accessOrder = append(c.accessOrder[:i], c.accessOrder[i+1:]...)
 			break
 		}
 	}
-	// Add to end (most recently used)
+	//add to end (most recently used)
 	c.accessOrder = append(c.accessOrder, index)
-	// Keep access order size reasonable
 	if len(c.accessOrder) > c.maxSize*2 {
 		c.accessOrder = c.accessOrder[len(c.accessOrder)-c.maxSize:]
 	}
@@ -112,7 +108,6 @@ func (c *SnapshotCache) evictLRU() {
 	if len(c.accessOrder) == 0 {
 		return
 	}
-	// Remove least recently used (first in order)
 	lruIndex := c.accessOrder[0]
 	delete(c.snapshots, lruIndex)
 	c.accessOrder = c.accessOrder[1:]

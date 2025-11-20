@@ -48,6 +48,3 @@ echo "Running benchmark..."
 # Cleanup
 rm -f benchmark-tool
 
-echo ""
-echo "Done!"
-

@@ -3,9 +3,9 @@
 ## Setup
 
 ### Prerequisites
-- Go 1.21 or later
-- Node.js 18 or later
-- npm or yarn
+- Go 1.23 or later
+- Node.js 22.14.0
+- npm
 
 ### Backend Setup
 
@@ -43,7 +43,7 @@ The frontend will start on `http://localhost:3000`
 ## Data Format
 
 The CSV file should have the following columns:
-- `ts_recv`, `ts_event`, `rtype`, `publisher_id`, `instrument_id`, `action`, `side`, `depth`, `price`, `size`, `flags`, `ts_in_delta`, `sequence`
+- `ts_recv`, `ts_event`
 - `bid_px_00` through `bid_px_09` - Bid prices for 10 levels
 - `ask_px_00` through `ask_px_09` - Ask prices for 10 levels
 - `bid_sz_00` through `bid_sz_09` - Bid sizes for 10 levels
@@ -52,3 +52,13 @@ The CSV file should have the following columns:
 - `ask_ct_00` through `ask_ct_09` - Ask counts for 10 levels
 - `symbol`
 
+# Benchmarks
+
+## Test data Set
+
+=== Performance Comparison ===
+Parallel: 20.791892554s
+Linear:   42.995085155s
+Speedup:  2.07x
+
+✓ Files match! Integrity verified.

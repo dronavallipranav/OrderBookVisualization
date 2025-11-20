@@ -177,15 +177,12 @@ func getSnapshotsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	// Optimize: For large files, sample to estimate line size, then seek approximately
-	// Note: This is still approximate because JSONL lines vary in length
-	// For true O(1) access, we'd need an index file mapping snapshot->byte_offset
 	fileInfo, err := file.Stat()
 	var currentIndex int
 	var scanner *bufio.Scanner
 
 	if err == nil && fileInfo.Size() > 0 && totalSnapshots > 0 && start > 10000 {
-		// Sample first 1000 lines to get actual average line size (more accurate than file size / total)
+		//get average line size
 		sampleSize := 1000
 		if int64(sampleSize) > totalSnapshots {
 			sampleSize = int(totalSnapshots)
@@ -198,42 +195,38 @@ func getSnapshotsHandler(w http.ResponseWriter, r *http.Request) {
 		totalSampleBytes := int64(0)
 		sampleCount := 0
 		for sampleScanner.Scan() && sampleCount < sampleSize {
-			totalSampleBytes += int64(len(sampleScanner.Bytes()) + 1) // +1 for newline
+			totalSampleBytes += int64(len(sampleScanner.Bytes()) + 1)
 			sampleCount++
 		}
 
 		if sampleCount > 0 {
 			avgBytesPerSnapshot := float64(totalSampleBytes) / float64(sampleCount)
-			// Estimate position - this will be approximate due to variable line lengths
+			// estimate starting position
 			estimatedOffset := int64(float64(start) * avgBytesPerSnapshot)
 
 			// Seek to estimated position (may be off by some lines due to variance)
 			if estimatedOffset > 0 && estimatedOffset < fileInfo.Size() {
 				file.Seek(estimatedOffset, 0)
 				reader := bufio.NewReader(file)
-				reader.ReadBytes('\n') // Skip partial line if in middle of one
+				reader.ReadBytes('\n')
 
 				scanner = bufio.NewScanner(reader)
 				scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-
-				// Estimate current position and scan forward to actual start
-				// We might be off by a few hundred lines due to variance, but that's much better than millions
 				currentIndex = int(float64(estimatedOffset) / avgBytesPerSnapshot)
 
-				// Scan forward to find actual start (usually within 100-500 lines)
-				// If we overshot, we'd need to scan backward, but that's rare
+				// Scan forward to find actual start
 				for scanner.Scan() && currentIndex < start {
 					currentIndex++
 				}
 			} else {
-				// Fallback: scan from beginning
+				// fallback: scan from beginning
 				file.Seek(0, 0)
 				scanner = bufio.NewScanner(file)
 				scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 				currentIndex = 0
 			}
 		} else {
-			// Fallback: scan from beginning
+			// fallback: scan from beginning
 			file.Seek(0, 0)
 			scanner = bufio.NewScanner(file)
 			scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -277,50 +270,12 @@ func getSnapshotsHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
-func getSnapshotHandler(w http.ResponseWriter, r *http.Request) {
-	startTime := time.Now()
-	vars := mux.Vars(r)
-	indexStr := vars["index"]
-
-	index, err := strconv.Atoi(indexStr)
-	if err != nil {
-		log.Printf("[GET /api/snapshot/%s] ERROR: Invalid index: %v", indexStr, err)
-		http.Error(w, "Invalid index", http.StatusBadRequest)
-		return
-	}
-
-	log.Printf("[GET /api/snapshot/%d] Loading snapshot %d", index, index)
-	snapshot, err := utils.LoadSnapshot(index, orderBookData, snapshotCache)
-	if err != nil {
-		log.Printf("[GET /api/snapshot/%d] ERROR: %v", index, err)
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	duration := time.Since(startTime)
-	log.Printf("[GET /api/snapshot/%d] Loaded snapshot in %v", index, duration)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(snapshot)
-}
-
 func getStatsHandler(w http.ResponseWriter, r *http.Request) {
 	totalSnapshots := orderBookData.GetTotalSnapshots()
-	dataFilePath := orderBookData.GetDataFilePath()
 
 	stats := map[string]interface{}{
 		"totalSnapshots": totalSnapshots,
 		"status":         "ready",
-	}
-
-	if totalSnapshots > 0 && dataFilePath != "" {
-
-		if first, err := utils.LoadSnapshot(0, orderBookData, snapshotCache); err == nil {
-			stats["firstTimestamp"] = first.Timestamp
-		}
-		if last, err := utils.LoadSnapshot(int(totalSnapshots-1), orderBookData, snapshotCache); err == nil {
-			stats["lastTimestamp"] = last.Timestamp
-		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -334,7 +289,6 @@ func main() {
 	r.HandleFunc("/api/upload", uploadHandler).Methods("POST")
 	r.HandleFunc("/api/reset", resetHandler).Methods("POST")
 	r.HandleFunc("/api/snapshots", getSnapshotsHandler).Methods("GET")
-	r.HandleFunc("/api/snapshot/{index}", getSnapshotHandler).Methods("GET")
 	r.HandleFunc("/api/stats", getStatsHandler).Methods("GET")
 
 	//cors

@@ -421,11 +421,10 @@ func LoadSnapshot(index int, orderBookData *models.OrderBookData, snapshotCache 
 	}
 	defer file.Close()
 
-	// Optimized: Use buffered reader and skip lines efficiently
-	// For very large files, we still need to scan, but we can optimize
+	// buffered reader
 	scanner := bufio.NewScanner(file)
-	buf := make([]byte, 0, 64*1024) // 64KB buffer
-	scanner.Buffer(buf, 1024*1024)  // Max 1MB line
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, 1024*1024)
 
 	currentIndex := 0
 	linesScanned := 0
@@ -436,7 +435,6 @@ func LoadSnapshot(index int, orderBookData *models.OrderBookData, snapshotCache 
 			if err := json.Unmarshal(scanner.Bytes(), &snapshot); err != nil {
 				return nil, err
 			}
-			// Cache the loaded snapshot
 			snapshotCache.Set(index, snapshot)
 			duration := time.Since(startTime)
 			log.Printf("[LoadSnapshot %d] Loaded from disk in %v (scanned %d lines)", index, duration, linesScanned)
